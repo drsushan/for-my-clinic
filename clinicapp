@@ -1,0 +1,832 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PRIME CARE CLINIC — EMR (Local)</title>
+<style>
+  :root{
+    --bg:#f5f7fb; --card:#ffffff; --accent:#0b69b3; --muted:#6b7280; --radius:12px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;background:var(--bg);color:#0b1220}
+  header{background:linear-gradient(90deg,#0b69b3,#0b4f8a);color:#fff;padding:14px 16px;border-bottom-left-radius:14px;border-bottom-right-radius:14px}
+  header h1{margin:0;font-size:18px}
+  .app{padding:12px;max-width:1100px;margin:0 auto}
+  .card{background:var(--card);border-radius:var(--radius);padding:12px;box-shadow:0 6px 18px rgba(12,20,40,.06)}
+  .row{display:flex;gap:8px}
+  .col{flex:1}
+  label{display:block;font-size:13px;margin-bottom:6px;color:var(--muted)}
+  input[type=text], input[type=number], input[type=date], input[type=password], select, textarea{width:100%;padding:10px;border-radius:10px;border:1px solid #e6edf6;font-size:14px}
+  textarea{min-height:84px}
+  button{background:var(--accent);color:#fff;padding:10px 12px;border-radius:10px;border:0;font-weight:600;cursor:pointer}
+  button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(11,105,179,.12)}
+  .muted{color:var(--muted);font-size:13px}
+  .patients{display:flex;gap:8px;overflow:auto;padding-top:8px}
+  .patient-item{min-width:170px;border-radius:10px;padding:10px;background:#fbfdff;border:1px solid #ecf2fb;cursor:pointer}
+  .patient-item.active{outline:2px solid rgba(11,105,179,.12)}
+  @media(min-width:900px){
+    .layout{display:grid;grid-template-columns:320px 1fr;gap:14px}
+    .patients{flex-direction:column;overflow:auto;height:62vh}
+    .patient-item{min-width:unset}
+  }
+  .invest-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  @media(max-width:420px){.invest-grid{grid-template-columns:repeat(2,1fr)}}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{padding:8px;border:1px solid #eef4fb;text-align:left}
+  th{background:#fbfcff}
+  .help{font-size:12px;color:#666;margin-top:6px}
+  @media print{
+    body{background:white}
+    header, .controls, .actions, .patients, .patient-item, .no-print{display:none}
+    .card{box-shadow:none;border-radius:0}
+  }
+  .flex-wrap{display:flex;gap:8px;flex-wrap:wrap}
+  .small{font-size:12px;color:#666}
+</style>
+</head>
+<body>
+  <header>
+    <div class="app">
+      <h1>PRIME CARE CLINIC</h1>
+      <div class="small">Electronic Medical Record — local only</div>
+    </div>
+  </header>
+
+  <div class="app">
+    <!-- Login / App -->
+    <div id="loginCard" class="card">
+      <h3>Sign in</h3>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <div style="flex:1">
+          <label>Role</label>
+          <select id="loginRole"><option value="receptionist">Receptionist</option><option value="doctor">DOCTOR</option></select>
+        </div>
+        <div style="flex:1">
+          <label>Username</label>
+          <input id="loginUser" type="text" placeholder="username" />
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <div style="flex:1">
+          <label>Password</label>
+          <input id="loginPass" type="password" placeholder="password" />
+        </div>
+        <div style="width:120px;align-self:end">
+          <button id="loginBtn">Login</button>
+        </div>
+      </div>
+      <div class="help">Default accounts: <strong>receptionist / rec123</strong> and <strong>doctor / doc123</strong>. Change in Settings after login.</div>
+    </div>
+
+    <div id="appArea" style="display:none">
+      <div class="layout">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+            <div>
+              <strong id="whoLabel">Role</strong>
+              <div style="margin-top:6px">
+                <span id="currentUser" class="small"></span>
+              </div>
+            </div>
+
+            <div class="muted controls">
+              <button id="logoutBtn" class="ghost no-print">Logout</button>
+              <button id="exportBtn" class="ghost no-print">Export DB</button>
+              <button id="importBtn" class="ghost no-print">Import DB</button>
+              <input type="file" id="importFile" accept="application/json" style="display:none" />
+              <button id="settingsBtn" class="ghost no-print">Settings</button>
+            </div>
+          </div>
+
+          <div style="margin-top:12px">
+            <label>Search patients</label>
+            <input id="searchInput" type="text" placeholder="Search by name, contact, or ID" />
+          </div>
+
+          <div style="margin-top:12px">
+            <strong>Patients</strong>
+            <div class="patients" id="patientList"></div>
+            <div class="help">Click a patient to load. Use +New to create patient (receptionist role required to add new patient).</div>
+          </div>
+
+          <div style="margin-top:12px" class="flex-wrap no-print">
+            <button id="newPatientBtn" class="ghost">+ New</button>
+            <button id="syncHintBtn" class="ghost">How to share between computers</button>
+          </div>
+
+        </div>
+
+        <div class="card" id="mainCard">
+          <!-- Receptionist view -->
+          <div id="receptionistView" style="display:none">
+            <h3>Receptionist — Patient Registration / Lookup</h3>
+
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <div style="flex:1">
+                <label>New or Old patient?</label>
+                <select id="r_newold"><option value="new">New</option><option value="old">Old</option></select>
+              </div>
+              <div style="width:150px">
+                <label>Today</label>
+                <input id="r_date" type="date" />
+              </div>
+            </div>
+
+            <div id="newPatientForm" style="margin-top:8px">
+              <div class="row">
+                <div class="col">
+                  <label>Name</label>
+                  <input id="r_name" type="text" placeholder="Full name" />
+                </div>
+                <div style="width:90px">
+                  <label>Age</label>
+                  <input id="r_age" type="number" min="0" />
+                </div>
+              </div>
+
+              <div class="row" style="margin-top:8px">
+                <div class="col">
+                  <label>Sex</label>
+                  <select id="r_sex"><option>Male</option><option>Female</option><option>Other</option></select>
+                </div>
+                <div class="col">
+                  <label>Contact number</label>
+                  <input id="r_contact" type="text" placeholder="Phone" />
+                </div>
+              </div>
+
+              <div style="margin-top:8px">
+                <label>Address</label>
+                <input id="r_address" type="text" placeholder="Address" />
+              </div>
+
+              <div style="margin-top:8px">
+                <label>Notes (optional)</label>
+                <textarea id="r_notes" placeholder="Any receptionist notes"></textarea>
+              </div>
+
+              <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+                <button id="saveReceptionist">Save</button>
+                <button id="clearReceptionist" class="ghost">Clear</button>
+              </div>
+            </div>
+
+            <div id="oldPatientForm" style="display:none;margin-top:8px">
+              <div class="row">
+                <div class="col">
+                  <label>Search by name (partial)</label>
+                  <input id="old_name_search" type="text" placeholder="Start typing name" />
+                </div>
+                <div class="col">
+                  <label>Contact number</label>
+                  <input id="old_contact_search" type="text" placeholder="Phone" />
+                </div>
+                <div style="width:120px;align-self:end">
+                  <button id="lookupOld" class="ghost">Lookup</button>
+                </div>
+              </div>
+
+              <div id="oldFound" style="margin-top:8px"></div>
+            </div>
+
+            <div class="help" style="margin-top:8px">When an old patient is selected, receptionist can open the record and the number of visits will increment automatically at doctor's save.<br/>Use Export/Import to transfer DB between machines.</div>
+          </div>
+
+          <!-- Doctor view -->
+          <div id="doctorView" style="display:none">
+            <h3>DOCTOR — Clinical Record</h3>
+
+            <div style="margin-bottom:8px" class="small">Selected patient: <span id="selectedPatientLabel">None</span></div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <strong>Receptionist data</strong>
+              <div style="margin-top:8px" id="displayReceptionist"></div>
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <strong>History</strong>
+              <label>Chief complaints</label><textarea id="d_cc"></textarea>
+              <label>History of present illness</label><textarea id="d_hopi"></textarea>
+              <div class="row" style="margin-top:8px">
+                <div class="col"><label>Past history</label><textarea id="d_past"></textarea></div>
+                <div class="col"><label>Drug history</label><textarea id="d_drug"></textarea></div>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <div class="col"><label>Birth history</label><textarea id="d_birth"></textarea></div>
+                <div class="col"><label>Developmental history</label><textarea id="d_dev"></textarea></div>
+              </div>
+              <label style="margin-top:8px">Immunisation history</label><textarea id="d_imm"></textarea>
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <strong>Examination</strong>
+              <div class="row">
+                <div class="col"><label>Temperature (°C)</label><input id="e_temp" type="text" /></div>
+                <div class="col"><label>Pulse (/min)</label><input id="e_pulse" type="text" /></div>
+                <div class="col"><label>Resp rate</label><input id="e_rr" type="text" /></div>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <div class="col"><label>Blood pressure</label><input id="e_bp" type="text" /></div>
+                <div class="col"><label>SPO2 (%)</label><input id="e_spo2" type="text" /></div>
+                <div class="col"><label>Other vitals</label><input id="e_other_vitals" type="text" /></div>
+              </div>
+
+              <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px">
+                <label><input type="checkbox" id="e_pallor"/> Pallor</label>
+                <label><input type="checkbox" id="e_icterus"/> Icterus</label>
+                <label><input type="checkbox" id="e_lymph"/> Lymphadenopathy</label>
+                <label><input type="checkbox" id="e_cyan"/> Cyanosis</label>
+                <label><input type="checkbox" id="e_club"/> Clubbing</label>
+                <label><input type="checkbox" id="e_edema"/> Edema</label>
+                <label><input type="checkbox" id="e_dehyd"/> Dehydration</label>
+              </div>
+
+              <label style="margin-top:8px">Head to Toe Examination</label><textarea id="e_headto"></textarea>
+              <div class="row" style="margin-top:8px">
+                <div class="col"><label>ENT</label><textarea id="e_ent"></textarea></div>
+                <div class="col"><label>Chest</label><textarea id="e_chest"></textarea></div>
+              </div>
+              <div class="row" style="margin-top:8px">
+                <div class="col"><label>CVS</label><textarea id="e_cvs"></textarea></div>
+                <div class="col"><label>Per abdomen</label><textarea id="e_abd"></textarea></div>
+              </div>
+              <label style="margin-top:8px">CNS</label><textarea id="e_cns"></textarea>
+              <label style="margin-top:8px">Others</label><textarea id="e_others_notes"></textarea>
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <label>Provisional Diagnosis</label><input id="d_diag" type="text" />
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <strong>Investigations</strong>
+              <div class="invest-grid" style="margin-top:8px">
+                <label><input type="checkbox" class="inv" data-name="CBC"/> CBC</label>
+                <label><input type="checkbox" class="inv" data-name="RFT"/> RFT</label>
+                <label><input type="checkbox" class="inv" data-name="LFT"/> LFT</label>
+                <label><input type="checkbox" class="inv" data-name="Chest Xray"/> Chest Xray</label>
+                <label><input type="checkbox" class="inv" data-name="RBS"/> RBS</label>
+                <label><input type="checkbox" class="inv" data-name="CRP"/> CRP</label>
+                <label><input type="checkbox" class="inv" data-name="Blood Culture"/> Blood Culture</label>
+                <label><input type="checkbox" class="inv" data-name="Urine Culture"/> Urine Culture</label>
+                <label><input type="checkbox" class="inv" data-name="USG Abdomen"/> USG Abdomen</label>
+                <label><input type="checkbox" class="inv" data-name="CT Head"/> CT Head</label>
+                <label><input type="checkbox" class="inv" data-name="Other"/> Other</label>
+              </div>
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <strong>Prescription</strong>
+              <div style="margin-top:8px">Add medicines (3 columns: medicine, times/day, days)</div>
+              <table id="presTable"><thead><tr><th>Medicine</th><th>Times/day</th><th>Days</th><th class="no-print"></th></tr></thead><tbody></tbody></table>
+              <div style="margin-top:8px"><button id="addPresRow" class="ghost">+ Add Medicine</button></div>
+            </div>
+
+            <div class="card" style="padding:10px;margin-bottom:8px">
+              <label>Follow up after (days)</label>
+              <input id="followup_days" type="number" min="0" />
+              <div style="margin-top:8px">
+                <label>Advice / SOS</label>
+                <input id="followup_advice" type="text" placeholder="e.g. SOS if breathless, persistent fever" />
+              </div>
+            </div>
+
+            <div class="flex-wrap no-print" style="margin-top:8px">
+              <button id="saveDoctor">Save</button>
+              <button id="savePrintDoctor" class="ghost">Save and Print</button>
+              <button id="clearDoctor" class="ghost">Clear Doctor fields</button>
+            </div>
+
+          </div>
+
+          <!-- Settings (change default passwords locally) -->
+          <div id="settingsView" style="display:none">
+            <h3>Settings</h3>
+            <div class="help">Change local user credentials. These are stored hashed in localStorage for this browser only.</div>
+            <div style="margin-top:8px" class="row">
+              <div class="col">
+                <label>Receptionist username</label><input id="set_rec_user" type="text" />
+                <label style="margin-top:8px">Receptionist password</label><input id="set_rec_pass" type="password" />
+              </div>
+              <div class="col">
+                <label>Doctor username</label><input id="set_doc_user" type="text" />
+                <label style="margin-top:8px">Doctor password</label><input id="set_doc_pass" type="password" />
+              </div>
+            </div>
+            <div style="margin-top:8px" class="flex-wrap">
+              <button id="saveSettings">Save settings</button>
+              <button id="closeSettings" class="ghost">Close</button>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <div id="footNote" class="small muted" style="margin-top:10px">Note: This app uses your browser's local storage. Export/Import JSON to move data between machines.</div>
+  </div>
+
+<script>
+/* PRIME CARE CLINIC - Single file EMR (local) v2
+   - localStorage persistence
+   - simple SHA-256 hashing for passwords via Web Crypto
+   - export/import DB
+   - supports New / Old patient lookup and number of visits
+*/
+
+/* ---------- Storage & defaults ---------- */
+const STORAGE_KEYS = {
+  DB: 'primecare_v2_db',
+  USERS: 'primecare_v2_users'
+};
+
+// default users (hashed versions will be stored)
+// default credentials (for first run): receptionist/rec123 , doctor/doc123
+const DEFAULT_USERS = {
+  receptionist: { username: 'receptionist', password: 'rec123' },
+  doctor: { username: 'doctor', password: 'doc123' }
+};
+
+function getDB(){ return JSON.parse(localStorage.getItem(STORAGE_KEYS.DB) || '[]'); }
+function setDB(db){ localStorage.setItem(STORAGE_KEYS.DB, JSON.stringify(db)); }
+
+async function getUsers(){
+  const raw = localStorage.getItem(STORAGE_KEYS.USERS);
+  if(raw) return JSON.parse(raw);
+  // first time: create default hashed users
+  const u = {};
+  u.receptionist = { username: DEFAULT_USERS.receptionist.username, passhash: await sha256(DEFAULT_USERS.receptionist.password) };
+  u.doctor = { username: DEFAULT_USERS.doctor.username, passhash: await sha256(DEFAULT_USERS.doctor.password) };
+  localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(u));
+  return u;
+}
+async function setUsers(u){ localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(u)); }
+
+/* ---------- helpers ---------- */
+function byId(id){ return document.getElementById(id); }
+
+async function sha256(str){
+  const enc = new TextEncoder().encode(str);
+  const digest = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(digest)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+function uid(){ return 'PC-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8); }
+
+function escapeHtml(s){ return (s||'').toString().replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* ---------- UI elements ---------- */
+const loginCard = byId('loginCard');
+const loginRole = byId('loginRole'), loginUser = byId('loginUser'), loginPass = byId('loginPass'), loginBtn = byId('loginBtn');
+const appArea = byId('appArea'), whoLabel = byId('whoLabel'), currentUser = byId('currentUser'), logoutBtn = byId('logoutBtn');
+const patientList = byId('patientList'), searchInput = byId('searchInput'), newPatientBtn = byId('newPatientBtn');
+const newPatientForm = byId('newPatientForm'), oldPatientForm = byId('oldPatientForm'), r_newold = byId('r_newold');
+
+const r_date = byId('r_date'), r_name = byId('r_name'), r_age = byId('r_age'), r_sex = byId('r_sex'),
+      r_contact = byId('r_contact'), r_address = byId('r_address'), r_notes = byId('r_notes'), saveReceptionist = byId('saveReceptionist'),
+      clearReceptionist = byId('clearReceptionist');
+
+const old_name_search = byId('old_name_search'), old_contact_search = byId('old_contact_search'), lookupOld = byId('lookupOld'), oldFound = byId('oldFound');
+
+const doctorView = byId('doctorView'), receptionistView = byId('receptionistView');
+const selectedPatientLabel = byId('selectedPatientLabel'), displayReceptionist = byId('displayReceptionist');
+
+const d_fields = ['d_cc','d_hopi','d_past','d_drug','d_birth','d_dev','d_imm','e_temp','e_pulse','e_rr','e_bp','e_spo2','e_other_vitals','e_pallor','e_icterus','e_lymph','e_cyan','e_club','e_edema','e_dehyd','e_headto','e_ent','e_chest','e_cvs','e_abd','e_cns','e_others_notes','d_diag','followup_days','followup_advice'];
+const saveDoctorBtn = byId('saveDoctor'), savePrintDoctorBtn = byId('savePrintDoctor'), clearDoctorBtn = byId('clearDoctor');
+
+const presTableBody = byId('presTable').querySelector('tbody'), addPresRowBtn = byId('addPresRow');
+
+const exportBtn = byId('exportBtn'), importBtn = byId('importBtn'), importFile = byId('importFile'), settingsBtn = byId('settingsBtn'), settingsView = byId('settingsView');
+const logout = byId('logoutBtn');
+
+/* settings elements */
+const set_rec_user = byId('set_rec_user'), set_rec_pass = byId('set_rec_pass'), set_doc_user = byId('set_doc_user'), set_doc_pass = byId('set_doc_pass'),
+      saveSettings = byId('saveSettings'), closeSettings = byId('closeSettings');
+
+/* misc */
+const syncHintBtn = byId('syncHintBtn');
+
+/* ---------- App state ---------- */
+let db = getDB();
+let users = null;
+let currentRole = null;
+let currentUserObj = null;
+let currentPatientId = null;
+
+/* ---------- Initialization ---------- */
+(async function init(){
+  users = await getUsers();
+  // initialize UI defaults
+  if(!r_date.value) r_date.value = new Date().toISOString().slice(0,10);
+  renderPatientList();
+})();
+
+/* ---------- Login flow ---------- */
+loginBtn.addEventListener('click', async ()=>{
+  const role = loginRole.value;
+  const uname = loginUser.value.trim();
+  const pass = loginPass.value;
+  if(!uname || !pass){ alert('Enter username and password'); return; }
+  users = await getUsers();
+  const roleEntry = users[role];
+  if(!roleEntry){ alert('Role not configured'); return; }
+  if(roleEntry.username !== uname){ alert('Username not found for role'); return; }
+  const hash = await sha256(pass);
+  if(hash !== roleEntry.passhash){ alert('Invalid password'); return; }
+  // success
+  currentRole = role;
+  currentUserObj = { role, username: uname };
+  loginCard.style.display = 'none';
+  appArea.style.display = 'block';
+  whoLabel.textContent = role === 'receptionist' ? 'Receptionist' : 'DOCTOR';
+  currentUser.textContent = uname + ' ('+role.toUpperCase()+')';
+  // show appropriate views
+  receptionistView.style.display = role==='receptionist' ? 'block' : 'none';
+  doctorView.style.display = role==='doctor' ? 'block' : 'none';
+  settingsView.style.display = 'none';
+});
+
+logoutBtn.addEventListener('click', ()=>{
+  if(!confirm('Log out?')) return;
+  currentRole = null; currentUserObj = null; currentPatientId = null;
+  loginCard.style.display = 'block';
+  appArea.style.display = 'none';
+  loginPass.value = '';
+});
+
+/* ---------- Patients list ---------- */
+function renderPatientList(filter=''){
+  db = getDB();
+  patientList.innerHTML = '';
+  const list = db.filter(p=>{
+    if(!filter) return true;
+    const q = filter.toLowerCase();
+    return (p.name||'').toLowerCase().includes(q) || (p.contact||'').toLowerCase().includes(q) || (p.id||'').toLowerCase().includes(q);
+  });
+  list.forEach(p=>{
+    const el = document.createElement('div');
+    el.className = 'patient-item'+(p.id===currentPatientId? ' active':'');
+    el.innerHTML = `<strong style="display:block">${escapeHtml(p.name||'(no name)')}</strong><div class="small">${escapeHtml(p.type||'')} ${p.visits? '| visits: '+p.visits:''}</div><div class="small">${escapeHtml(p.contact||'')}</div>`;
+    el.onclick = ()=> { loadPatient(p.id); };
+    patientList.appendChild(el);
+  });
+}
+searchInput.addEventListener('input', ()=> renderPatientList(searchInput.value));
+
+/* ---------- New patient (receptionist) ---------- */
+newPatientBtn.addEventListener('click', ()=>{
+  if(currentRole !== 'receptionist'){ alert('Only receptionist can create new patient'); return; }
+  // create blank patient and focus on form
+  const id = uid();
+  const p = { id, date:new Date().toISOString().slice(0,10), name:'', age:'', sex:'Male', address:'', contact:'', type:'New', createdAt:new Date().toISOString(), visits:0, doctorRecords:[] };
+  db.unshift(p); setDB(db);
+  renderPatientList();
+  loadPatient(id);
+});
+
+/* ---------- Load patient ---------- */
+function loadPatient(id){
+  db = getDB();
+  const p = db.find(x=>x.id===id);
+  if(!p) return alert('Patient not found');
+  currentPatientId = id;
+  renderPatientList(searchInput.value);
+  // populate receptionist fields
+  r_date.value = p.date || new Date().toISOString().slice(0,10);
+  r_name.value = p.name || '';
+  r_age.value = p.age || '';
+  r_sex.value = p.sex || 'Male';
+  r_contact.value = p.contact || '';
+  r_address.value = p.address || '';
+  r_notes.value = p.notes || '';
+  // display receptionist data in doctor view if open
+  displayReceptionistData(p);
+  selectedPatientLabel.textContent = `${p.name || '(no name)'} — ${p.id}`;
+  // populate doctor fields if last visit exists
+  clearDoctorFields();
+  if(p.doctorRecords && p.doctorRecords.length){
+    // don't automatically load latest doctor edit; keep blank for new entry.
+  }
+  // switch views according to role
+  receptionistView.style.display = currentRole === 'receptionist' ? 'block' : 'none';
+  doctorView.style.display = currentRole === 'doctor' ? 'block' : 'none';
+}
+
+/* ---------- Display receptionist data area ---------- */
+function displayReceptionistData(p){
+  const html = `
+    <div><strong>ID:</strong> ${escapeHtml(p.id || '')} &nbsp; <strong>Date:</strong> ${escapeHtml(p.date||'')}</div>
+    <div><strong>Name:</strong> ${escapeHtml(p.name||'')} &nbsp; <strong>Age:</strong> ${escapeHtml(p.age||'')} &nbsp; <strong>Sex:</strong> ${escapeHtml(p.sex||'')}</div>
+    <div><strong>Contact:</strong> ${escapeHtml(p.contact||'')} </div>
+    <div><strong>Address:</strong> ${escapeHtml(p.address||'')}</div>
+    <div><strong>Visits:</strong> ${p.visits||0}</div>
+  `;
+  displayReceptionist.innerHTML = html;
+}
+
+/* ---------- Receptionist save / old lookup ---------- */
+saveReceptionist.addEventListener('click', ()=>{
+  if(!currentRole || currentRole !== 'receptionist') return alert('Only receptionist can save.');
+  let p = null;
+  if(currentPatientId) p = db.find(x=>x.id===currentPatientId);
+  if(!p){
+    // create new
+    const id = uid();
+    p = { id, date:r_date.value|| new Date().toISOString().slice(0,10), name:r_name.value.trim(), age:r_age.value, sex:r_sex.value, address:r_address.value.trim(), contact:r_contact.value.trim(), type:'New', createdAt:new Date().toISOString(), visits:0, doctorRecords:[], notes:r_notes.value.trim() };
+    db.unshift(p);
+  } else {
+    // update existing
+    p.date = r_date.value || p.date;
+    p.name = r_name.value.trim();
+    p.age = r_age.value;
+    p.sex = r_sex.value;
+    p.address = r_address.value.trim();
+    p.contact = r_contact.value.trim();
+    p.notes = r_notes.value.trim();
+  }
+  setDB(db);
+  renderPatientList(searchInput.value);
+  displayReceptionistData(p);
+  alert('Receptionist data saved.');
+});
+
+clearReceptionist.addEventListener('click', ()=>{ if(!confirm('Clear receptionist form?')) return; r_name.value=''; r_age.value=''; r_address.value=''; r_contact.value=''; r_notes.value=''; r_sex.value='Male'; });
+
+/* Old patient lookup */
+lookupOld.addEventListener('click', ()=>{
+  const nameQ = old_name_search.value.trim().toLowerCase();
+  const contactQ = old_contact_search.value.trim();
+  if(!nameQ && !contactQ) return alert('Enter name or contact to search.');
+  db = getDB();
+  const results = db.filter(p => (nameQ && (p.name||'').toLowerCase().includes(nameQ)) || (contactQ && (p.contact||'').includes(contactQ)));
+  if(results.length === 0){ oldFound.innerHTML = '<div class="small">No matching patients found.</div>'; return; }
+  // present list to choose
+  oldFound.innerHTML = results.map(p=>`<div style="padding:8px;border:1px solid #eef4fb;border-radius:8px;margin-bottom:6px;cursor:pointer" data-id="${p.id}"><strong>${escapeHtml(p.name)}</strong><div class="small">Contact: ${escapeHtml(p.contact||'')}</div><div class="small">Visits: ${p.visits||0}</div></div>`).join('');
+  oldFound.querySelectorAll('div[data-id]').forEach(el=>{
+    el.onclick = ()=> {
+      const id = el.dataset.id;
+      loadPatient(id);
+      r_newold.value = 'old';
+      newPatientForm.style.display = 'none';
+      oldPatientForm.style.display = 'block';
+      oldFound.innerHTML = `<div class="small">Loaded patient <strong>${escapeHtml(db.find(x=>x.id===id).name)}</strong></div>`;
+    };
+  });
+});
+
+/* toggle new/old */
+r_newold.addEventListener('change', ()=>{
+  if(r_newold.value === 'new'){ newPatientForm.style.display = 'block'; oldPatientForm.style.display = 'none'; }
+  else { newPatientForm.style.display = 'none'; oldPatientForm.style.display = 'block'; }
+});
+
+/* ---------- Doctor flow ---------- */
+function clearDoctorFields(){
+  d_fields.forEach(id=>{
+    const el = byId(id);
+    if(!el) return;
+    if(el.type === 'checkbox') el.checked = false; else el.value = '';
+  });
+  document.querySelectorAll('.inv').forEach(cb=>cb.checked = false);
+  renderPrescription([]);
+}
+
+addPresRowBtn.addEventListener('click', ()=> addPresRow());
+
+function addPresRow(data){
+  const tr = document.createElement('tr');
+  const med = data && data.medicine ? escapeHtml(data.medicine) : '';
+  const times = data && data.times ? escapeHtml(data.times) : '';
+  const days = data && data.days ? escapeHtml(data.days) : '';
+  tr.innerHTML = `<td><input class="p_med" type="text" value="${med}" placeholder="Medicine"/></td>
+                  <td><input class="p_times" type="text" value="${times}" placeholder="Times/day"/></td>
+                  <td><input class="p_days" type="text" value="${days}" placeholder="Days"/></td>
+                  <td class="no-print"><button class="rm ghost">Remove</button></td>`;
+  presTableBody.appendChild(tr);
+  tr.querySelector('.rm').addEventListener('click', ()=> tr.remove());
+}
+
+function renderPrescription(arr){
+  presTableBody.innerHTML = '';
+  (arr||[]).forEach(row=> addPresRow(row));
+  if((arr||[]).length === 0) addPresRow();
+}
+
+function readPrescription(){
+  const rows = [];
+  presTableBody.querySelectorAll('tr').forEach(tr=>{
+    const med = (tr.querySelector('.p_med')?.value || '').trim();
+    const times = (tr.querySelector('.p_times')?.value || '').trim();
+    const days = (tr.querySelector('.p_days')?.value || '').trim();
+    if(med) rows.push({ medicine: med, times, days });
+  });
+  return rows;
+}
+
+function gatherDoctorData(){
+  if(!currentPatientId) { alert('Select a patient first'); return null; }
+  const p = db.find(x=>x.id===currentPatientId);
+  if(!p) return null;
+  const rec = {};
+  d_fields.forEach(id=>{
+    const el = byId(id);
+    if(!el) return;
+    if(el.type === 'checkbox') rec[id] = el.checked;
+    else rec[id] = el.value;
+  });
+  rec.investigations = Array.from(document.querySelectorAll('.inv')).filter(cb=>cb.checked).map(cb=>cb.dataset.name);
+  rec.prescription = readPrescription();
+  rec.timestamp = new Date().toISOString();
+  return { patient: p, record: rec };
+}
+
+saveDoctorBtn.addEventListener('click', ()=>{
+  if(currentRole !== 'doctor'){ alert('Only DOCTOR role can save here.'); return; }
+  db = getDB();
+  const payload = gatherDoctorData();
+  if(!payload) return;
+  const p = payload.patient;
+  // push record into patient.doctorRecords
+  p.doctorRecords = p.doctorRecords || [];
+  p.doctorRecords.unshift(payload.record);
+  // increment visits count
+  p.visits = (p.visits || 0) + 1;
+  p.updatedAt = new Date().toISOString();
+  setDB(db);
+  renderPatientList(searchInput.value);
+  displayReceptionistData(p);
+  alert('Doctor record saved. Visits: ' + p.visits);
+});
+
+savePrintDoctorBtn.addEventListener('click', ()=>{
+  if(currentRole !== 'doctor'){ alert('Only DOCTOR role can save here.'); return; }
+  db = getDB();
+  const payload = gatherDoctorData();
+  if(!payload) return;
+  const p = payload.patient;
+  p.doctorRecords = p.doctorRecords || [];
+  p.doctorRecords.unshift(payload.record);
+  p.visits = (p.visits || 0) + 1;
+  p.updatedAt = new Date().toISOString();
+  setDB(db);
+  renderPatientList(searchInput.value);
+  displayReceptionistData(p);
+  // print only fields filled by receptionist & doctor (non-empty)
+  setTimeout(()=> printPatient(p, payload.record), 200);
+});
+
+clearDoctorBtn.addEventListener('click', ()=> { if(confirm('Clear doctor fields?')) clearDoctorFields(); });
+
+/* ---------- Print (patient + specific record) ---------- */
+function printPatient(patient, record){
+  // if record not provided, use the latest one
+  const r = record || (patient.doctorRecords && patient.doctorRecords[0]) || {};
+  // build HTML only including fields that are non-empty
+  let html = `<!doctype html><html><head><meta charset="utf-8"><title>PRIME CARE CLINIC - ${patient.name||patient.id}</title><style>
+    body{font-family:Arial,Helvetica,sans-serif;padding:20px;color:#111} h2{margin:0 0 6px} .s{font-size:13px;color:#333} table{width:100%;border-collapse:collapse;margin-top:8px} td,th{border:1px solid #ddd;padding:6px}
+    </style></head><body>`;
+  html += `<h2>PRIME CARE CLINIC</h2><div class="s"><strong>ID:</strong> ${escapeHtml(patient.id)} &nbsp; <strong>Date:</strong> ${escapeHtml(patient.date||'')}</div>`;
+  html += `<div class="s"><strong>Name:</strong> ${escapeHtml(patient.name||'')} &nbsp; <strong>Age:</strong> ${escapeHtml(patient.age||'')} &nbsp; <strong>Sex:</strong> ${escapeHtml(patient.sex||'')}</div>`;
+  html += `<div class="s"><strong>Contact:</strong> ${escapeHtml(patient.contact||'')} &nbsp; <strong>Visits:</strong> ${patient.visits||0}</div><hr/>`;
+
+  // History (only non-empty)
+  const addField = (label, value) => { if(value && value.toString().trim()!=='') html += `<div class="s"><strong>${label}:</strong> ${escapeHtml(value)}</div>`; };
+  addField('Chief complaint', r.d_cc);
+  addField('History of present illness', r.d_hopi);
+  addField('Past history', r.d_past);
+  addField('Drug history', r.d_drug);
+  addField('Birth history', r.d_birth);
+  addField('Developmental history', r.d_dev);
+  addField('Immunisation history', r.d_imm);
+
+  // Examination
+  const vit = [];
+  if(r.e_temp) vit.push('Temp: '+escapeHtml(r.e_temp));
+  if(r.e_pulse) vit.push('Pulse: '+escapeHtml(r.e_pulse));
+  if(r.e_rr) vit.push('RR: '+escapeHtml(r.e_rr));
+  if(r.e_bp) vit.push('BP: '+escapeHtml(r.e_bp));
+  if(r.e_spo2) vit.push('SpO2: '+escapeHtml(r.e_spo2));
+  if(vit.length) html += `<div class="s"><strong>Vitals:</strong> ${vit.join(' | ')}</div>`;
+  const signs = [];
+  if(r.e_pallor) signs.push('Pallor'); if(r.e_icterus) signs.push('Icterus'); if(r.e_lymph) signs.push('Lymphadenopathy');
+  if(r.e_cyan) signs.push('Cyanosis'); if(r.e_club) signs.push('Clubbing'); if(r.e_edema) signs.push('Edema'); if(r.e_dehyd) signs.push('Dehydration');
+  if(signs.length) html += `<div class="s"><strong>Signs:</strong> ${escapeHtml(signs.join(', '))}</div>`;
+  addField('Head to Toe exam', r.e_headto);
+  addField('ENT', r.e_ent);
+  addField('Chest', r.e_chest);
+  addField('CVS', r.e_cvs);
+  addField('Per abdomen', r.e_abd);
+  addField('CNS', r.e_cns);
+  addField('Other exam notes', r.e_others_notes);
+
+  addField('Provisional diagnosis', r.d_diag);
+
+  // Investigations
+  if(r.investigations && r.investigations.length) html += `<div class="s"><strong>Investigations:</strong> ${escapeHtml(r.investigations.join(', '))}</div>`;
+
+  // Prescription
+  if(r.prescription && r.prescription.length){
+    html += `<hr/><h3>Prescription</h3><table><thead><tr><th>Medicine</th><th>Times/day</th><th>Days</th></tr></thead><tbody>`;
+    r.prescription.forEach(row=>{
+      html += `<tr><td>${escapeHtml(row.medicine)}</td><td>${escapeHtml(row.times)}</td><td>${escapeHtml(row.days)}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+  }
+
+  // Follow up
+  if(r.followup_days || r.followup_advice){ html += `<hr/><div class="s"><strong>Follow up:</strong> ${escapeHtml(r.followup_days||'')} days</div>`;
+    addField('Advice / SOS', r.followup_advice);
+  }
+
+  html += `</body></html>`;
+  const w = window.open('', '_blank');
+  w.document.write(html); w.document.close();
+  w.print();
+}
+
+/* ---------- Export / Import DB (JSON) ---------- */
+exportBtn.addEventListener('click', ()=>{
+  const data = JSON.stringify(getDB(), null, 2);
+  const blob = new Blob([data], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'primecare_db_'+(new Date().toISOString().slice(0,10))+'.json'; a.click(); URL.revokeObjectURL(url);
+});
+
+importBtn.addEventListener('click', ()=> importFile.click());
+importFile.addEventListener('change', ()=>{
+  const f = importFile.files[0]; if(!f) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const arr = JSON.parse(e.target.result);
+      if(!Array.isArray(arr)) return alert('Invalid file format: expected array of patients.');
+      if(!confirm('Import will replace current local patient DB. Continue?')) return;
+      setDB(arr);
+      db = arr;
+      renderPatientList();
+      alert('Import successful. '+arr.length+' patients loaded.');
+    } catch(err){ alert('Import failed: '+err.message); }
+  };
+  reader.readAsText(f);
+});
+
+/* ---------- Settings (change usernames/passwords) ---------- */
+settingsBtn.addEventListener('click', async ()=>{
+  // show settings view
+  settingsView.style.display = 'block';
+  receptionistView.style.display = doctorView.style.display = 'none';
+  // populate current usernames (do not show hashed passwords)
+  users = await getUsers();
+  set_rec_user.value = users.receptionist.username;
+  set_doc_user.value = users.doctor.username;
+  set_rec_pass.value = ''; set_doc_pass.value = '';
+});
+
+closeSettings.addEventListener('click', ()=>{
+  settingsView.style.display = 'none';
+  // restore main view according to role
+  receptionistView.style.display = currentRole==='receptionist' ? 'block' : 'none';
+  doctorView.style.display = currentRole==='doctor' ? 'block' : 'none';
+});
+
+saveSettings.addEventListener('click', async ()=>{
+  users = await getUsers();
+  const recU = set_rec_user.value.trim() || users.receptionist.username;
+  const docU = set_doc_user.value.trim() || users.doctor.username;
+  const recP = set_rec_pass.value;
+  const docP = set_doc_pass.value;
+  const newUsers = { receptionist: { username: recU, passhash: users.receptionist.passhash }, doctor: { username: docU, passhash: users.doctor.passhash }};
+  if(recP) newUsers.receptionist.passhash = await sha256(recP);
+  if(docP) newUsers.doctor.passhash = await sha256(docP);
+  await setUsers(newUsers);
+  alert('Settings saved locally. New credentials active for this browser.');
+  settingsView.style.display = 'none';
+  receptionistView.style.display = currentRole==='receptionist' ? 'block' : 'none';
+  doctorView.style.display = currentRole==='doctor' ? 'block' : 'none';
+});
+
+/* ---------- Utility: sync hint ---------- */
+syncHintBtn.addEventListener('click', ()=> {
+  alert('localStorage is local to each browser/computer. To share DB between receptionist and doctor machines:\n\n1) On machine A: Click "Export DB" and save the JSON file.\n2) Transfer the file to machine B (USB, email, network).\n3) On machine B: Click "Import DB" and select the JSON file.\n\nIf you want real-time multi-device sync, I can help convert this to a small server (Node/Express) + simple auth.');
+});
+
+/* ---------- Startup helpers ---------- */
+function initPatientUI(){
+  // if there is any patient, auto-select first
+  db = getDB();
+  if(db.length) {
+    loadPatient(db[0].id);
+  } else {
+    currentPatientId = null;
+    renderPatientList();
+  }
+}
+
+// initialize
+initPatientUI();
+
+</script>
+</body>
+</html>
